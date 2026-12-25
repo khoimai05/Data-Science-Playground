@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Decision Tree · Data Science Playground</title>
+  <meta name="description" content="Grow a decision tree level by level and see it start to memorize the training data.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Sora:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/playground.css">
+</head>
+<body>
+  <div class="demo">
+    <nav class="site-nav" aria-label="Demos">
+      <a href="../index.html">data science playground</a>
+      <a href="../linear-regression/index.html">linear</a>
+      <a href="../logistic-regression/index.html">logistic</a>
+      <a href="../knn/index.html">knn</a>
+      <a href="../decision-tree/index.html" aria-current="page">tree</a>
+      <a href="../neural-network/index.html">network</a>
+      <a href="../kmeans/index.html">k-means</a>
+      <a href="../pca/index.html">pca</a>
+    </nav>
+    <main>
+      <h1>decision tree</h1>
+      <p class="lede">Sort points into classes by asking one yes-or-no question at a time.</p>
+      <div class="layout">
+        <div>
+        <canvas id="plot" role="application" aria-label="Interactive plot. Arrow keys move a crosshair, Enter adds a point, Delete removes one."></canvas>
+        <p class="hint" id="hint">Click to add a point, drag to move it, right-click or drag it off the plot to remove it.</p>
+        <div class="controls">
+          <button type="button" id="growBtn" class="primary">grow</button>
+          <label class="field">depth <input type="range" id="depth" min="0" max="10" step="1" value="3"><output id="depthValue" for="depth"></output></label>
+          <button type="button" id="splitBtn">new split</button>
+        </div>
+        <div class="controls">
+          <div class="choice" id="classChoice" role="group" aria-label="Class of new points">
+            <button type="button" data-value="0" aria-pressed="true"><span class="mark c0"></span>class 0</button>
+            <button type="button" data-value="1" aria-pressed="false"><span class="mark c1"></span>class 1</button>
+          </div>
+          <button type="button" id="moons">moons</button>
+          <button type="button" id="checkers">checkers</button>
+          <button type="button" id="diagonal">diagonal</button>
+          <button type="button" id="clearBtn">clear</button>
+        </div>
+        <p class="msg" id="message"></p>
+        <p class="visually-hidden" id="announce" role="status"></p>
+        </div>
+        <article class="info">
+        <h2>How it works</h2>
+        <p>Try every cut of the form <code>x &lt; value</code> or <code>y &lt; value</code>, and keep the one that leaves the two sides purest (lowest Gini impurity). Then do the same inside each side. Hover the plot to read the questions that lead to a region.</p>
+        <p>Each question looks at one feature, so every region is a box. On the diagonal sample the tree has to build a staircase that logistic regression would draw as one line.</p>
+        <section class="panel">
+          <h2>When to stop growing</h2>
+          <p>The tree learns only from the solid points. Hollow ones are held out to test it. More depth keeps lowering training error, but once the boxes start wrapping single points, test error stops improving and often gets worse. That is overfitting.</p>
+          <p class="legend"><span><i class="solid"></i>test</span><span><i class="dashed"></i>training</span></p>
+          <canvas id="chart" role="img" aria-label="Line chart of test and training error at each depth"></canvas>
+        </section>
+        </article>
+      </div>
+    </main>
+  </div>
+  <script src="../assets/playground.js"></script>
+  <script src="model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

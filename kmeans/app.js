@@ -1,361 +1,124 @@
-const canvas = document.getElementById('plot');
-const ctx = canvas.getContext('2d');
-const runBtn = document.getElementById('runBtn');
-const stepBtn = document.getElementById('stepBtn');
-const clearBtn = document.getElementById('clearBtn');
-const kSlider = document.getElementById('kSlider');
-const kValueEl = document.getElementById('kValue');
-const messageEl = document.getElementById('message');
+(function () {
+  'use strict';
+  const { COLORS, $, rgb, rgba, Plot, LineChart, editable, runner, status, slider, gauss, place } = Playground;
+  const Model = KMeansModel;
+  // Eight hues can't all be told apart, so centroids are also numbered and regions outlined.
+  const HUES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 
-const PADDING = { left: 44, right: 24, top: 24, bottom: 44 };
-const X_MIN = 0, X_MAX = 10, Y_MIN = 0, Y_MAX = 10;
-const plotWidth = canvas.width - PADDING.left - PADDING.right;
-const plotHeight = canvas.height - PADDING.top - PADDING.bottom;
+  let points = [];
+  let run = null; // { centroids, labels, trails, history, phase: 'assign' | 'move' | 'done' }
 
-// cluster colors — muted, distinct
-const COLORS = [
-  { dot: '#60a5fa', fill: 'rgba(96,165,250,0.08)', centroid: '#93c5fd' },
-  { dot: '#f87171', fill: 'rgba(248,113,113,0.08)', centroid: '#fca5a5' },
-  { dot: '#4ade80', fill: 'rgba(74,222,128,0.08)', centroid: '#86efac' },
-  { dot: '#facc15', fill: 'rgba(250,204,21,0.08)', centroid: '#fde68a' },
-  { dot: '#c084fc', fill: 'rgba(192,132,252,0.08)', centroid: '#d8b4fe' },
-  { dot: '#fb923c', fill: 'rgba(251,146,60,0.08)', centroid: '#fdba74' },
-  { dot: '#22d3ee', fill: 'rgba(34,211,238,0.08)', centroid: '#67e8f9' },
-  { dot: '#f472b6', fill: 'rgba(244,114,182,0.08)', centroid: '#f9a8d4' },
-];
-
-let points = [];       // { x, y, cluster: -1 }
-let centroids = [];    // { x, y }
-let animId = null;
-let converged = false;
-
-// --- sample data generators ---
-function sampleBlobs() {
-  const pts = [];
-  const centers = [[3, 3], [7, 7], [3, 7]];
-  centers.forEach(([cx, cy]) => {
-    for (let i = 0; i < 15; i++) {
-      pts.push({ x: cx + (Math.random() - 0.5) * 2.5, y: cy + (Math.random() - 0.5) * 2.5, cluster: -1 });
-    }
-  });
-  return pts;
-}
-
-function sampleRing() {
-  const pts = [];
-  // inner cluster
-  for (let i = 0; i < 15; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.random() * 1.2;
-    pts.push({ x: 5 + Math.cos(a) * r, y: 5 + Math.sin(a) * r, cluster: -1 });
-  }
-  // outer ring
-  for (let i = 0; i < 30; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 3 + (Math.random() - 0.5) * 1;
-    pts.push({ x: 5 + Math.cos(a) * r, y: 5 + Math.sin(a) * r, cluster: -1 });
-  }
-  return pts;
-}
-
-// --- coordinate transforms ---
-function dataToPixel(x, y) {
-  return {
-    x: PADDING.left + ((x - X_MIN) / (X_MAX - X_MIN)) * plotWidth,
-    y: canvas.height - PADDING.bottom - ((y - Y_MIN) / (Y_MAX - Y_MIN)) * plotHeight
+  const around = (n, x, y, sd) => Array.from({ length: n }, () => place(x + gauss(sd), y + gauss(sd)));
+  const samples = {
+    blobs: () => [...around(18, 2.8, 3, 0.75), ...around(18, 7.2, 6.8, 0.75), ...around(18, 2.8, 7.4, 0.75)],
+    ring: () => [...around(20, 5, 5, 0.5), ...Array.from({ length: 45 }, () => {
+      const a = Math.random() * Math.PI * 2, r = 3.6 + gauss(0.2);
+      return place(5 + Math.cos(a) * r, 5 + Math.sin(a) * r);
+    })],
+    uneven: () => [...around(60, 3.6, 5, 1.25), ...around(8, 8, 7.6, 0.3), ...around(8, 8, 2.6, 0.3)],
   };
-}
-function pixelToData(px, py) {
-  return {
-    x: X_MIN + ((px - PADDING.left) / plotWidth) * (X_MAX - X_MIN),
-    y: Y_MAX - ((py - PADDING.top) / plotHeight) * (Y_MAX - Y_MIN)
-  };
-}
 
-// --- drawing ---
-function drawGrid() {
-  ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 1;
-  for (let x = X_MIN; x <= X_MAX; x++) {
-    const { x: px } = dataToPixel(x, Y_MIN);
-    ctx.beginPath(); ctx.moveTo(px, PADDING.top); ctx.lineTo(px, canvas.height - PADDING.bottom); ctx.stroke();
-  }
-  for (let y = Y_MIN; y <= Y_MAX; y++) {
-    const { y: py } = dataToPixel(X_MIN, y);
-    ctx.beginPath(); ctx.moveTo(PADDING.left, py); ctx.lineTo(canvas.width - PADDING.right, py); ctx.stroke();
-  }
-  ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(PADDING.left, PADDING.top);
-  ctx.lineTo(PADDING.left, canvas.height - PADDING.bottom);
-  ctx.lineTo(canvas.width - PADDING.right, canvas.height - PADDING.bottom);
-  ctx.stroke();
-  ctx.fillStyle = '#333'; ctx.font = '10px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
-  for (let x = 0; x <= X_MAX; x += 2) {
-    const { x: px } = dataToPixel(x, Y_MIN);
-    ctx.fillText(String(x), px, canvas.height - PADDING.bottom + 16);
-  }
-  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  for (let y = 0; y <= Y_MAX; y += 2) {
-    const { y: py } = dataToPixel(X_MIN, y);
-    ctx.fillText(String(y), PADDING.left - 8, py);
-  }
-}
-
-function drawVoronoi() {
-  if (centroids.length < 2) return;
-  // pixel-based voronoi fill
-  const w = 90, h = 70;
-  const img = ctx.createImageData(w, h);
-  for (let py = 0; py < h; py++) {
-    for (let px = 0; px < w; px++) {
-      const dx = X_MIN + (px / w) * (X_MAX - X_MIN);
-      const dy = Y_MAX - (py / h) * (Y_MAX - Y_MIN);
-      let minD = Infinity, best = 0;
-      centroids.forEach((c, i) => {
-        const d = (dx - c.x) ** 2 + (dy - c.y) ** 2;
-        if (d < minD) { minD = d; best = i; }
+  const plot = new Plot($('plot'), { draw(p) {
+    if (run) {
+      const tint = HUES.map(rgb);
+      p.raster(160, (x, y) => [...tint[Model.closest(run.centroids, { x, y }).index], 26]);
+      p.clip(() => {
+        for (const [a, b] of Model.borders(run.centroids)) p.line(a.x, a.y, b.x, b.y, { color: '#777', width: 1 });
       });
-      const col = COLORS[best % COLORS.length];
-      // parse rgba
-      const m = col.fill.match(/[\d.]+/g);
-      const idx = (py * w + px) * 4;
-      img.data[idx] = +m[0]; img.data[idx + 1] = +m[1]; img.data[idx + 2] = +m[2];
-      img.data[idx + 3] = Math.round(+m[3] * 255);
     }
-  }
-  const tmp = document.createElement('canvas');
-  tmp.width = w; tmp.height = h;
-  tmp.getContext('2d').putImageData(img, 0, 0);
-  ctx.drawImage(tmp, 0, 0, w, h, PADDING.left, PADDING.top, plotWidth, plotHeight);
-}
-
-function drawConnections() {
-  if (centroids.length === 0) return;
-  ctx.setLineDash([2, 3]);
-  points.forEach(p => {
-    if (p.cluster < 0 || p.cluster >= centroids.length) return;
-    const c = centroids[p.cluster];
-    const pp = dataToPixel(p.x, p.y);
-    const cp = dataToPixel(c.x, c.y);
-    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(pp.x, pp.y); ctx.lineTo(cp.x, cp.y); ctx.stroke();
-  });
-  ctx.setLineDash([]);
-}
-
-function drawPoints() {
-  points.forEach(p => {
-    const { x: px, y: py } = dataToPixel(p.x, p.y);
-    const col = p.cluster >= 0 ? COLORS[p.cluster % COLORS.length].dot : '#555';
-    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2);
-    ctx.fillStyle = col; ctx.fill();
-  });
-}
-
-function drawCentroids() {
-  centroids.forEach((c, i) => {
-    const { x: px, y: py } = dataToPixel(c.x, c.y);
-    const col = COLORS[i % COLORS.length].centroid;
-    // outer ring
-    ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2);
-    ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
-    // cross
-    const s = 5;
-    ctx.beginPath(); ctx.moveTo(px - s, py); ctx.lineTo(px + s, py); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(px, py - s); ctx.lineTo(px, py + s); ctx.stroke();
-  });
-}
-
-function redraw() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawVoronoi();
-  drawGrid();
-  drawConnections();
-  drawPoints();
-  drawCentroids();
-}
-
-// --- k-means logic ---
-function initCentroids(k) {
-  // k-means++ initialization
-  const chosen = [];
-  // first centroid: random point
-  chosen.push({ ...points[Math.floor(Math.random() * points.length)] });
-
-  for (let c = 1; c < k; c++) {
-    // compute D(x)^2 for each point
-    const dists = points.map(p => {
-      let minD = Infinity;
-      chosen.forEach(cen => {
-        const d = (p.x - cen.x) ** 2 + (p.y - cen.y) ** 2;
-        if (d < minD) minD = d;
-      });
-      return minD;
+    p.grid();
+    if (run) points.forEach((q, i) => {
+      const c = run.centroids[run.labels[i]];
+      if (c) p.line(q.x, q.y, c.x, c.y, { color: rgba(HUES[run.labels[i]], 0.3), width: 1 });
     });
-    const total = dists.reduce((a, b) => a + b, 0);
-    // weighted random pick
-    let r = Math.random() * total, cum = 0;
-    for (let i = 0; i < dists.length; i++) {
-      cum += dists[i];
-      if (cum >= r) { chosen.push({ x: points[i].x, y: points[i].y }); break; }
-    }
-  }
-  return chosen;
-}
-
-function assignClusters() {
-  let changed = false;
-  points.forEach(p => {
-    let minD = Infinity, best = 0;
-    centroids.forEach((c, i) => {
-      const d = (p.x - c.x) ** 2 + (p.y - c.y) ** 2;
-      if (d < minD) { minD = d; best = i; }
+    points.forEach((q, i) => {
+      const label = run ? run.labels[i] : undefined;
+      p.dot(q.x, q.y, { color: label === undefined ? COLORS.muted : HUES[label] });
     });
-    if (p.cluster !== best) { p.cluster = best; changed = true; }
+    if (run) run.centroids.forEach((c, i) => {
+      const trail = run.trails[i];
+      for (let j = 1; j < trail.length; j++) p.line(trail[j - 1].x, trail[j - 1].y, trail[j].x, trail[j].y, { color: '#fff', width: 1.5 });
+      const g = p.ctx, x = p.x(c.x), y = p.y(c.y);
+      g.beginPath(); g.arc(x, y, 10, 0, Math.PI * 2);
+      g.fillStyle = COLORS.surface; g.fill();
+      g.strokeStyle = HUES[i]; g.lineWidth = 2.5; g.stroke();
+      g.font = Playground.FONT; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(i + 1, x, y + 0.5);
+    });
+  } });
+  const chart = new LineChart($('chart'), {
+    xLabel: 'round', empty: 'press cluster to plot the spread', yFormat: v => String(Math.round(v)),
+    describe: p => `round ${p.x}: WCSS ${p.y.toFixed(1)}`,
   });
-  return changed;
-}
 
-function updateCentroids() {
-  const k = centroids.length;
-  const sums = Array.from({ length: k }, () => ({ sx: 0, sy: 0, n: 0 }));
-  points.forEach(p => {
-    if (p.cluster >= 0 && p.cluster < k) {
-      sums[p.cluster].sx += p.x;
-      sums[p.cluster].sy += p.y;
-      sums[p.cluster].n++;
+  function render() {
+    plot.render();
+    const h = run ? run.history : [];
+    chart.set(h, { mark: h.length ? h[h.length - 1].x : null });
+  }
+
+  const k = slider('k', () => reset());
+
+  function begin() {
+    if (points.length < 2) { status('Add at least 2 points to cluster.'); return false; }
+    if (!run || run.phase === 'done') {
+      const centroids = Model.init(points, k(), $('init').value);
+      run = { centroids, labels: [], trails: centroids.map(c => [c]), history: [], phase: 'start' };
     }
-  });
-  sums.forEach((s, i) => {
-    if (s.n > 0) {
-      centroids[i].x = s.sx / s.n;
-      centroids[i].y = s.sy / s.n;
-    }
-  });
-}
-
-function computeWCSS() {
-  let total = 0;
-  points.forEach(p => {
-    if (p.cluster >= 0 && p.cluster < centroids.length) {
-      const c = centroids[p.cluster];
-      total += (p.x - c.x) ** 2 + (p.y - c.y) ** 2;
-    }
-  });
-  return total;
-}
-
-function doStep() {
-  if (points.length < 2) {
-    messageEl.textContent = 'need more points';
-    return false;
+    return true;
   }
-  const k = parseInt(kSlider.value, 10);
-  if (centroids.length === 0) {
-    centroids = initCentroids(k);
-    converged = false;
-  }
-  const changed = assignClusters();
-  updateCentroids();
-  const wcss = computeWCSS();
-  if (!changed) {
-    converged = true;
-    messageEl.textContent = `converged  wcss: ${wcss.toFixed(2)}`;
-    redraw();
-    return false;
-  }
-  messageEl.textContent = `wcss: ${wcss.toFixed(2)}`;
-  redraw();
-  return true;
-}
 
-function runAnimation() {
-  if (points.length < 2) {
-    messageEl.textContent = 'need more points';
-    return;
-  }
-  if (animId) { cancelAnimationFrame(animId); animId = null; }
-  // reset
-  const k = parseInt(kSlider.value, 10);
-  centroids = initCentroids(k);
-  points.forEach(p => p.cluster = -1);
-  converged = false;
-  runBtn.disabled = true;
-
-  let stepCount = 0;
+  // Each tick is half a round: assign points, then move centroids.
   function tick() {
-    stepCount++;
-    const changed = assignClusters();
-    updateCentroids();
-    const wcss = computeWCSS();
-    messageEl.textContent = `step ${stepCount}  wcss: ${wcss.toFixed(2)}`;
-    redraw();
-    if (!changed || stepCount > 100) {
-      converged = true;
-      messageEl.textContent = `converged after ${stepCount} steps  wcss: ${wcss.toFixed(2)}`;
-      runBtn.disabled = false;
-      animId = null;
-      return;
+    if (run.phase === 'start') {
+      run.phase = 'assign';
+      const short = run.centroids.length < k() ? ` Only ${run.centroids.length} distinct points, so that many clusters.` : '';
+      status(`Placed ${run.centroids.length} starting centroids.${short}`, { final: false });
+      return true;
     }
-    animId = setTimeout(tick, 350);
+    const round = run.history.length;
+    if (run.phase === 'assign') {
+      const labels = Model.assign(points, run.centroids);
+      const changed = labels.filter((l, i) => l !== run.labels[i]).length;
+      run.labels = labels;
+      const spread = Model.wcss(points, labels, run.centroids);
+      if (changed === 0) {
+        run.phase = 'done';
+        status(`Converged after ${round} round${round === 1 ? '' : 's'}: no point changed cluster. WCSS ${spread.toFixed(2)}`);
+        return false;
+      }
+      status(`Assign: ${changed} point${changed === 1 ? '' : 's'} changed cluster. WCSS ${spread.toFixed(2)}`, { final: false });
+      run.phase = 'move';
+      return true;
+    }
+    run.centroids = Model.move(points, run.labels, run.centroids);
+    run.centroids.forEach((c, i) => run.trails[i].push(c));
+    const spread = Model.wcss(points, run.labels, run.centroids);
+    run.history.push({ x: round + 1, y: spread });
+    status(`Move: centroids go to the mean of their points. WCSS ${spread.toFixed(2)}`, { final: false });
+    run.phase = 'assign';
+    return true;
   }
-  tick();
-}
 
-function clear() {
-  if (animId) { clearTimeout(animId); animId = null; }
-  runBtn.disabled = false;
-  points = []; centroids = []; converged = false;
-  messageEl.textContent = '';
-  redraw();
-}
+  const cluster = runner({ button: $('runBtn'), begin, tick, render, delay: 450 });
+  $('stepBtn').addEventListener('click', () => { cluster.stop(); if (begin()) tick(); render(); });
 
-// --- events ---
-canvas.addEventListener('click', (e) => {
-  if (animId) return;
-  const rect = canvas.getBoundingClientRect();
-  const sx = canvas.width / rect.width, sy = canvas.height / rect.height;
-  const px = (e.clientX - rect.left) * sx, py = (e.clientY - rect.top) * sy;
-  if (px < PADDING.left || px > canvas.width - PADDING.right || py < PADDING.top || py > canvas.height - PADDING.bottom) return;
-  const d = pixelToData(px, py);
-  points.push({ x: d.x, y: d.y, cluster: -1 });
-  // reset clustering when new points added
-  centroids = []; converged = false;
-  points.forEach(p => p.cluster = -1);
-  redraw();
-});
+  function reset(message = points.length ? `${points.length} point${points.length === 1 ? '' : 's'}. Press cluster.` : 'Click the plot to add points.') {
+    cluster.stop();
+    run = null;
+    status(message);
+    render();
+  }
+  function setPoints(next) { points = next; reset(); }
 
-kSlider.addEventListener('input', () => {
-  kValueEl.textContent = kSlider.value;
-  // reset clustering on k change
-  centroids = []; converged = false;
-  points.forEach(p => p.cluster = -1);
-  redraw();
-});
-
-document.getElementById('sampleBlobs').addEventListener('click', () => {
-  if (animId) { clearTimeout(animId); animId = null; }
-  runBtn.disabled = false;
-  points = sampleBlobs(); centroids = []; converged = false;
-  messageEl.textContent = `${points.length} points`;
-  redraw();
-});
-
-document.getElementById('sampleRing').addEventListener('click', () => {
-  if (animId) { clearTimeout(animId); animId = null; }
-  runBtn.disabled = false;
-  points = sampleRing(); centroids = []; converged = false;
-  messageEl.textContent = `${points.length} points`;
-  redraw();
-});
-
-stepBtn.addEventListener('click', () => {
-  if (animId) return;
-  doStep();
-});
-
-runBtn.addEventListener('click', runAnimation);
-clearBtn.addEventListener('click', clear);
-
-redraw();
+  editable(plot, {
+    points: () => points,
+    add: p => setPoints([...points, p]),
+    move: (i, p) => setPoints(points.map((q, j) => (j === i ? p : q))),
+    remove: i => setPoints(points.filter((_, j) => j !== i)),
+  });
+  $('init').addEventListener('change', () => reset());
+  for (const key of Object.keys(samples)) $(key).addEventListener('click', () => setPoints(samples[key]()));
+  $('clearBtn').addEventListener('click', () => setPoints([]));
+  setPoints(samples.blobs());
+})();

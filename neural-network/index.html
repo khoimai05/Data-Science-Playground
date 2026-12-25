@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Neural Network · Data Science Playground</title>
+  <meta name="description" content="Train a small neural network in the browser and watch the boundary bend, then overfit.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Sora:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/playground.css">
+</head>
+<body>
+  <div class="demo">
+    <nav class="site-nav" aria-label="Demos">
+      <a href="../index.html">data science playground</a>
+      <a href="../linear-regression/index.html">linear</a>
+      <a href="../logistic-regression/index.html">logistic</a>
+      <a href="../knn/index.html">knn</a>
+      <a href="../decision-tree/index.html">tree</a>
+      <a href="../neural-network/index.html" aria-current="page">network</a>
+      <a href="../kmeans/index.html">k-means</a>
+      <a href="../pca/index.html">pca</a>
+    </nav>
+    <main>
+      <h1>neural network</h1>
+      <p class="lede">Combine a few straight lines into a curved boundary.</p>
+      <div class="layout">
+        <div>
+        <canvas id="plot" role="application" aria-label="Interactive plot. Arrow keys move a crosshair, Enter adds a point, Delete removes one."></canvas>
+        <p class="hint" id="hint">Click to add a point, drag to move it, right-click or drag it off the plot to remove it.</p>
+        <div class="controls">
+          <button type="button" id="trainBtn" class="primary">train</button>
+          <button type="button" id="stepBtn">step</button>
+          <button type="button" id="splitBtn">new split</button>
+        </div>
+        <div class="controls">
+          <label class="field">neurons <input type="range" id="hidden" min="1" max="8" step="1" value="6"><output id="hiddenValue" for="hidden"></output></label>
+          <label class="field">learning rate <input type="range" id="rate" min="0.02" max="1" step="0.02" value="0.2"><output id="rateValue" for="rate"></output></label>
+        </div>
+        <div class="controls">
+          <div class="choice" id="classChoice" role="group" aria-label="Class of new points">
+            <button type="button" data-value="0" aria-pressed="true"><span class="mark c0"></span>class 0</button>
+            <button type="button" data-value="1" aria-pressed="false"><span class="mark c1"></span>class 1</button>
+          </div>
+          <button type="button" id="moons">moons</button>
+          <button type="button" id="circle">circle</button>
+          <button type="button" id="checkers">checkers</button>
+          <button type="button" id="clearBtn">clear</button>
+        </div>
+        <p class="msg" id="message"></p>
+        <p class="visually-hidden" id="announce" role="status"></p>
+        </div>
+        <article class="info">
+        <h2>How it works</h2>
+        <p>Each hidden neuron draws one straight line (dashed) and outputs a smooth switch from one side to the other: <code>tanh(w₁x + w₂y + b)</code>. The output adds those switches up with its own weights and turns the total into a probability.</p>
+        <p>Backpropagation works out how much each weight contributed to the error, and gradient descent nudges them all. With one neuron the boundary is a straight line, just like logistic regression. Try the circle with 2 neurons, then with 4.</p>
+        <p>Weights start out random, so training again can give a different answer.</p>
+        <section class="panel">
+          <h2>Learning or memorizing?</h2>
+          <p>The network trains only on the solid points. Hollow ones are held out to test it. Training loss keeps falling, but when test loss turns back up, the network is fitting noise. Fewer neurons or fewer steps can help.</p>
+          <p class="legend"><span><i class="solid"></i>test</span><span><i class="dashed"></i>training</span></p>
+          <canvas id="chart" role="img" aria-label="Line chart of test and training loss at each step"></canvas>
+        </section>
+        </article>
+      </div>
+    </main>
+  </div>
+  <script src="../assets/playground.js"></script>
+  <script src="model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

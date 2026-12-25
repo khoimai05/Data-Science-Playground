@@ -3,76 +3,63 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>K-Means Clustering</title>
+  <title>K-Means Clustering · Data Science Playground</title>
+  <meta name="description" content="Step through k-means: assign points, move centroids, repeat until nothing changes.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Sora:wght@400;600&display=swap" rel="stylesheet">
-  <style>
-    * { box-sizing: border-box; margin: 0; }
-    body {
-      font-family: 'Sora', sans-serif; background: #0a0a0a; color: #d4d4d4;
-      min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 2rem;
-    }
-    .header { text-align: center; margin-bottom: 1.5rem; }
-    .header a { font-family: 'JetBrains Mono', monospace; color: #444; font-size: 0.75rem; text-decoration: none; transition: color 0.2s; }
-    .header a:hover { color: #888; }
-    h1 { font-size: 1.1rem; font-weight: 600; color: #fff; margin: 0.5rem 0 0.15rem; }
-    .subtitle { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #444; }
-    .main { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; justify-content: center; margin-bottom: 1.25rem; }
-    .canvas-wrap { border: 1px solid #1a1a1a; border-radius: 6px; padding: 1rem; transition: border-color 0.3s; }
-    .canvas-wrap:hover { border-color: #2a2a2a; }
-    .info { max-width: 300px; border-left: 1px solid #1a1a1a; padding-left: 1.5rem; }
-    .info h2 { font-size: 0.8rem; font-weight: 600; color: #888; margin-bottom: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; }
-    .info p { font-size: 0.78rem; line-height: 1.65; color: #555; margin-bottom: 0.6rem; }
-    .info p:last-child { margin-bottom: 0; }
-    .info code { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #888; background: #141414; padding: 0.1rem 0.35rem; border-radius: 3px; }
-    canvas { display: block; cursor: crosshair; border-radius: 4px; background: #0e0e0e; }
-    .controls { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; justify-content: center; }
-    button { font-family: 'JetBrains Mono', monospace; padding: 0.45rem 1rem; font-size: 0.75rem; font-weight: 500; border: 1px solid #222; border-radius: 4px; background: transparent; color: #666; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
-    button:hover { color: #bbb; border-color: #444; }
-    button:active { transform: scale(0.97); }
-    #runBtn { color: #fff; border-color: #333; background: #161616; }
-    #runBtn:hover { background: #1e1e1e; border-color: #555; }
-    #runBtn:disabled { opacity: 0.3; cursor: not-allowed; }
-    label { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #555; }
-    #kValue { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; display: inline-block; min-width: 1.2em; text-align: center; color: #888; }
-    input[type="range"] { width: 70px; height: 4px; -webkit-appearance: none; appearance: none; background: #222; border-radius: 2px; cursor: pointer; }
-    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #555; cursor: pointer; }
-    input[type="range"]::-webkit-slider-thumb:hover { background: #888; }
-    input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: none; border-radius: 50%; background: #555; cursor: pointer; }
-    .msg { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #555; }
-    .msg:empty { display: none; }
-    @media (max-width: 700px) { .info { border-left: none; padding-left: 0; border-top: 1px solid #1a1a1a; padding-top: 1rem; max-width: 100%; } }
-  </style>
+  <link rel="stylesheet" href="../assets/playground.css">
 </head>
 <body>
-  <header class="header">
-    <a href="../">← back</a>
-    <h1>k-means clustering</h1>
-    <p class="subtitle">click to drop points, then cluster</p>
-  </header>
-  <div class="main">
-    <div class="canvas-wrap">
-      <canvas id="plot" width="520" height="420"></canvas>
-    </div>
-    <article class="info">
-      <h2>How it works</h2>
-      <p>Pick K random centroids. Assign each point to its nearest centroid. Recompute each centroid as the mean of its assigned points. Repeat.</p>
-      <p>Converges when assignments stop changing. The result depends on the initial centroid positions — run it multiple times to see different outcomes.</p>
-      <p>Minimizes total <code>within-cluster variance</code> — the sum of squared distances from each point to its centroid.</p>
-    </article>
+  <div class="demo">
+    <nav class="site-nav" aria-label="Demos">
+      <a href="../index.html">data science playground</a>
+      <a href="../linear-regression/index.html">linear</a>
+      <a href="../logistic-regression/index.html">logistic</a>
+      <a href="../knn/index.html">knn</a>
+      <a href="../decision-tree/index.html">tree</a>
+      <a href="../neural-network/index.html">network</a>
+      <a href="../kmeans/index.html" aria-current="page">k-means</a>
+      <a href="../pca/index.html">pca</a>
+    </nav>
+    <main>
+      <h1>k-means clustering</h1>
+      <p class="lede">Group unlabeled points around k centers that move until they settle.</p>
+      <div class="layout">
+        <div>
+        <canvas id="plot" role="application" aria-label="Interactive plot. Arrow keys move a crosshair, Enter adds a point, Delete removes one."></canvas>
+        <p class="hint" id="hint">Click to add a point, drag to move it, right-click or drag it off the plot to remove it.</p>
+        <div class="controls">
+          <button type="button" id="runBtn" class="primary">cluster</button>
+          <button type="button" id="stepBtn">step</button>
+          <label class="field">k <input type="range" id="k" min="2" max="8" step="1" value="3"><output id="kValue" for="k"></output></label>
+        </div>
+        <div class="controls">
+          <button type="button" id="blobs">blobs</button>
+          <button type="button" id="ring">ring</button>
+          <button type="button" id="uneven">uneven</button>
+          <button type="button" id="clearBtn">clear</button>
+          <label class="field">start <select id="init"><option value="plusplus">k-means++</option><option value="random">random</option></select></label>
+        </div>
+        <p class="msg" id="message"></p>
+        <p class="visually-hidden" id="announce" role="status"></p>
+        </div>
+        <article class="info">
+        <h2>How it works</h2>
+        <p>Place k centroids. Assign each point to its nearest centroid, then move each centroid to the mean of its points. Repeat until no point changes cluster.</p>
+        <p>The answer depends on where the centroids start, so run it a few times. <code>k-means++</code> spreads the starts out; <code>random</code> gets stuck more often.</p>
+        <p>Try the ring: k-means can only cut space with straight lines, so it can’t separate the middle from the outside.</p>
+        <section class="panel">
+          <h2>Spread after each round</h2>
+          <p>WCSS adds up the squared distance from every point to its centroid. It never goes up, which is why k-means always stops.</p>
+          <canvas id="chart" role="img" aria-label="Line chart of within-cluster sum of squares after each round"></canvas>
+        </section>
+        </article>
+      </div>
+    </main>
   </div>
-  <div class="controls">
-    <button id="sampleBlobs">blobs</button>
-    <button id="sampleRing">ring</button>
-    <label>k:</label>
-    <input type="range" id="kSlider" min="2" max="8" value="3">
-    <span id="kValue">3</span>
-    <button id="runBtn">cluster</button>
-    <button id="stepBtn">step</button>
-    <button id="clearBtn">clear</button>
-    <span class="msg" id="message"></span>
-  </div>
+  <script src="../assets/playground.js"></script>
+  <script src="model.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
